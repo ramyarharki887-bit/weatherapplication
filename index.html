@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ku" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>کەش و هەوای ڕاستەوخۆ</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <!-- Animated Background -->
+    <div class="bg-animation" id="bg-animation"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">
+        <span id="toastIcon">🔔</span>
+        <span id="toastMessage"></span>
+    </div>
+
+    <div class="container">
+        <!-- سەردێڵ -->
+        <div class="header">
+            <h1>
+                <span>🏔️</span> کەش و هەوای جیهان
+                <span>🌄</span>
+            </h1>
+            <p>✧ گەڕان بۆ کەشوهەوای هەر شارێک ✧</p>
+            <div class="last-update" id="lastUpdate">
+                <i>🕐</i> چاوەڕوانی نوێکردنەوە...
+            </div>
+        </div>
+
+        <!-- بەشی گەڕان - تەنها تێکست -->
+        <div class="search-section">
+            <div class="search-title">
+                <i>🔍</i> ناوی شار بنووسە (بە ئینگلیزی یان عەرەبی)
+            </div>
+            <div class="search-box">
+                <div class="search-input-wrapper">
+                    <input type="text" class="search-input" id="cityInput" placeholder="نمونە: London, Paris, New York, هەولێر, بەغدا, دوبەی..." dir="auto">
+                </div>
+                <button class="search-btn" onclick="searchCity()" id="searchBtn">
+                    <i>🔍</i>
+                    گەڕان
+                </button>
+            </div>
+            <div class="search-examples">
+                <span onclick="quickSearch('London')">لەندەن</span>
+                <span onclick="quickSearch('Paris')">پاریس</span>
+                <span onclick="quickSearch('Dubai')">دوبەی</span>
+                <span onclick="quickSearch('Erbil')">هەولێر</span>
+                <span onclick="quickSearch('Istanbul')">ئیستانبول</span>
+                <span onclick="quickSearch('Tokyo')">تۆکیۆ</span>
+            </div>
+            <div class="recent-searches" id="recentSearches"></div>
+        </div>
+
+        <!-- شوێنی پیشاندانی کەشوهەوا -->
+        <div id="weatherContainer">
+            <div class="weather-card" style="text-align: center; padding: 60px;">
+                <i style="font-size: 4em;">🔍</i>
+                <h2 style="margin: 20px 0; color: var(--accent);">بەخێربێیت</h2>
+                <p style="font-size: 1.2em;">ناوی شارێک بنووسە بۆ بینینی کەشوهەوا</p>
+                <div style="margin-top: 30px; color: rgba(255,255,255,0.7);">
+                    <small>نمونە: London, Paris, Erbil, Sulaymaniyah</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // کلیلی API
+        const API_KEY = '1dc61ce183ec88270e635c18f433559b';
+
+        // ڕێکەوتی کوردی
+        const weekDays = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
+        const months = ['کانوونی دووەم', 'شوبات', 'ئازار', 'نیسان', 'ئایار', 'حوزەیران', 'تەمموز', 'ئاب', 'ئەیلوول', 'تشرینی یەکەم', 'تشرینی دووەم', 'کانوونی یەکەم'];
+
+        // دوایین گەڕانەکان
+        let recentSearches = JSON.parse(localStorage.getItem('recentSearches')) || [];
+
+        // پیشاندانی toast
+        function showToast(message, type = 'success', icon = '🔔') {
+            const toast = document.getElementById('toast');
+            const toastIcon = document.getElementById('toastIcon');
+            const toastMessage = document.getElementById('toastMessage');
+
+            toast.className = `toast ${type}`;
+            toastIcon.textContent = icon;
+            toastMessage.textContent = message;
+
+            toast.classList.add('show');
+
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // زیادکردنی بۆ دوایین گەڕانەکان
+        function addToRecentSearches(city) {
+            if (!city) return;
+
+            // پاککردنەوەی دووبارە
+            recentSearches = recentSearches.filter(c => c.toLowerCase() !== city.toLowerCase());
+
+            // زیادکردنی بۆ سەرەتا
+            recentSearches.unshift(city);
+
+            // سنووردارکردن بۆ ٥ دانە
+            if (recentSearches.length > 5) {
+                recentSearches = recentSearches.slice(0, 5);
+            }
+
+            // پاشەکەوتکردن
+            localStorage.setItem('recentSearches', JSON.stringify(recentSearches));
+
+            // نوێکردنەوەی پیشاندان
+            displayRecentSearches();
+        }
+
+        // پیشاندانی دوایین گەڕانەکان
+        function displayRecentSearches() {
+            const container = document.getElementById('recentSearches');
+            if (recentSearches.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+
+            container.innerHTML = recentSearches.map(city =>
+                `<span class="recent-tag" onclick="quickSearch('${city}')">🕐 ${city}</span>`
+            ).join('');
+        }
+
+        // گەڕانی خێرا
+        function quickSearch(city) {
+            document.getElementById('cityInput').value = city;
+            searchCity();
+        }
+
+        // وەرگێڕانی بەروار
+        function formatDate(timestamp, timezone) {
+            const date = new Date((timestamp + timezone) * 1000);
+            const weekDay = weekDays[date.getUTCDay()];
+            const day = date.getUTCDate();
+            const month = months[date.getUTCMonth()];
+            const year = date.getUTCFullYear();
+            const hours = date.getUTCHours().toString().padStart(2, '0');
+            const minutes = date.getUTCMinutes().toString().padStart(2, '0');
+
+            return `${weekDay}، ${day}ی ${month}ی ${year}، کاتژمێر ${hours}:${minutes}`;
+        }
+
+        // بەدەستهێنانی ئایکۆنی کەشوهەوا
+        function getWeatherIcon(iconCode) {
+            const icons = {
+                '01d': '☀️',
+                '01n': '🌙',
+                '02d': '⛅',
+                '02n': '☁️',
+                '03d': '☁️',
+                '03n': '☁️',
+                '04d': '☁️',
+                '04n': '☁️',
+                '09d': '🌧️',
+                '09n': '🌧️',
+                '10d': '🌦️',
+                '10n': '🌧️',
+                '11d': '⛈️',
+                '11n': '⛈️',
+                '13d': '🌨️',
+                '13n': '🌨️',
+                '50d': '🌫️',
+                '50n': '🌫️'
+            };
+            return icons[iconCode] || '☀️';
+        }
+
+        // نوێکردنەوەی کات
+        function updateLastUpdateTime() {
+            const now = new Date();
+            const hours = now.getHours().toString().padStart(2, '0');
+            const minutes = now.getMinutes().toString().padStart(2, '0');
+            const seconds = now.getSeconds().toString().padStart(2, '0');
+            document.getElementById('lastUpdate').innerHTML = `
+                <i>🕐</i>
+                دوایین نوێکردنەوە: ${hours}:${minutes}:${seconds}
+            `;
+        }
+
+        // گەڕان بۆ شار
+        async function searchCity() {
+            const input = document.getElementById('cityInput');
+            const cityName = input.value.trim();
+
+            if (!cityName) {
+                showToast('تکایە ناوی شارێک بنووسە', 'warning', '⚠️');
+                return;
+            }
+
+            const container = document.getElementById('weatherContainer');
+            const searchBtn = document.getElementById('searchBtn');
+
+            // پیشاندانی لۆدینگ
+            container.innerHTML = `
+                <div class="loading">
+                    <i>⏳</i>
+                    گەڕان بۆ ${cityName}...
+                </div>
+            `;
+
+            searchBtn.disabled = true;
+
+            try {
+                // بەدەستهێنانی کەشوهەوای ئێستا
+                const weatherResponse = await fetch(
+                    `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(cityName)}&appid=${API_KEY}&units=metric&lang=ku`
+                );
+
+                if (!weatherResponse.ok) {
+                    if (weatherResponse.status === 401) {
+                        throw new Error('کلیلی API نادروستە');
+                    } else if (weatherResponse.status === 404) {
+                        throw new Error(`"${cityName}" نەدۆزرایەوە`);
+                    } else {
+                        throw new Error(`هەڵە: ${weatherResponse.status}`);
+                    }
+                }
+
+                const weatherData = await weatherResponse.json();
+
+                // زیادکردن بۆ دوایین گەڕانەکان
+                addToRecentSearches(weatherData.name);
+
+                // بەدەستهێنانی پێشبینی
+                const forecastResponse = await fetch(
+                    `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(cityName)}&appid=${API_KEY}&units=metric&lang=ku`
+                );
+
+                if (!forecastResponse.ok) {
+                    throw new Error(`هەڵە: ${forecastResponse.status}`);
+                }
+
+                const forecastData = await forecastResponse.json();
+
+                // کۆکردنەوەی پێشبینی
+                const dailyForecasts = [];
+                const seenDates = new Set();
+
+                for (const item of forecastData.list) {
+                    const date = new Date(item.dt * 1000).toLocaleDateString();
+                    if (!seenDates.has(date) && dailyForecasts.length < 5) {
+                        seenDates.add(date);
+                        dailyForecasts.push(item);
+                    }
+                }
+
+                // پیشاندانی داتاکە
+                displayWeather(weatherData, dailyForecasts);
+
+                // نوێکردنەوەی کات
+                updateLastUpdateTime();
+
+                showToast(`کەشوهەوای ${weatherData.name}`, 'success', '✅');
+
+            } catch (error) {
+                console.error('هەڵە:', error);
+
+                container.innerHTML = `
+                    <div class="error-message">
+                        <i>❌</i>
+                        <h2>هەڵەیەک ڕوویدا</h2>
+                        <p>${error.message}</p>
+                        <button onclick="searchCity()" style="margin-top: 20px; padding: 10px 30px; background: var(--primary); color: white; border: none; border-radius: 10px; cursor: pointer;">
+                            <i>🔄</i> هەوڵدانەوە
+                        </button>
+                    </div>
+                `;
+
+                showToast(error.message, 'error', '❌');
+            } finally {
+                searchBtn.disabled = false;
+            }
+        }
+
+        // پیشاندانی کەشوهەوا
+        function displayWeather(data, forecast) {
+            const container = document.getElementById('weatherContainer');
+
+            container.innerHTML = `
+                <div class="weather-card">
+                    <div class="weather-main">
+                        <div class="city-name">
+                            🏙️ ${data.name}
+                            <small>${data.sys.country}</small>
+                        </div>
+                        <div class="date">${formatDate(data.dt, data.timezone)}</div>
+                        <div class="weather-icon">${getWeatherIcon(data.weather[0].icon)}</div>
+                        <div class="temperature">
+                            ${Math.round(data.main.temp)}°C
+                        </div>
+                        <div class="feels-like">
+                            پلەی هەست پێکراو: ${Math.round(data.main.feels_like)}°C
+                        </div>
+                        <div class="weather-description">${data.weather[0].description}</div>
+                    </div>
+
+                    <div class="weather-details">
+                        <div class="detail-item">
+                            <div class="detail-icon">💧</div>
+                            <div class="detail-label">شێ</div>
+                            <div class="detail-value">${data.main.humidity}%</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-icon">💨</div>
+                            <div class="detail-label">خێرایی با</div>
+                            <div class="detail-value">${Math.round(data.wind.speed * 3.6)} km/h</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-icon">📊</div>
+                            <div class="detail-label">پەستانی هەوا</div>
+                            <div class="detail-value">${data.main.pressure} hPa</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-icon">👁️</div>
+                            <div class="detail-label">بینین</div>
+                            <div class="detail-value">${(data.visibility / 1000).toFixed(1)} km</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-icon">🌅</div>
+                            <div class="detail-label">ڕۆژهەڵاتن</div>
+                            <div class="detail-value">${new Date(data.sys.sunrise * 1000).toLocaleTimeString('ku', {hour: '2-digit', minute:'2-digit'})}</div>
+                        </div>
+                        <div class="detail-item">
+                            <div class="detail-icon">🌇</div>
+                            <div class="detail-label">ڕۆژئاوا بوون</div>
+                            <div class="detail-value">${new Date(data.sys.sunset * 1000).toLocaleTimeString('ku', {hour: '2-digit', minute:'2-digit'})}</div>
+                        </div>
+                    </div>
+
+                    <div class="forecast-title">
+                        📅 پێشبینی کەشوهەوا بۆ ٥ ڕۆژی داهاتوو
+                    </div>
+
+                    <div class="forecast-container">
+                        ${forecast.map(day => {
+                            const date = new Date(day.dt * 1000);
+                            const dayName = weekDays[date.getDay()];
+                            return `
+                                <div class="forecast-day">
+                                    <div class="day">${dayName}</div>
+                                    <div class="forecast-icon">${getWeatherIcon(day.weather[0].icon)}</div>
+                                    <div class="forecast-temp">${Math.round(day.main.temp)}°C</div>
+                                    <div class="forecast-desc">${day.weather[0].description}</div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // دروستکردنی پارتیکلەکان
+        function createParticles() {
+            const container = document.getElementById('bg-animation');
+            const particleCount = 30;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                
+                const posX = Math.random() * 100;
+                const posY = Math.random() * 100;
+                const size = Math.random() * 10 + 5;
+                const duration = Math.random() * 20 + 10;
+                const delay = Math.random() * 5;
+                
+                const colors = ['rgba(76, 201, 240, 0.8)', 'rgba(67, 97, 238, 0.8)', 'rgba(255, 255, 255, 0.8)'];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                Object.assign(particle.style, {
+                    left: `${posX}%`,
+                    top: `${posY}%`,
+                    width: `${size}px`,
+                    height: `${size}px`,
+                    background: color,
+                    animationDuration: `${duration}s`,
+                    animationDelay: `${delay}s`,
+                    opacity: Math.random() * 0.5 + 0.1
+                });
+                
+                container.appendChild(particle);
+            }
+        }
+
+        // گەڕان بە کلیکی Enter
+        document.getElementById('cityInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                searchCity();
+            }
+        });
+
+        // لە سەرەتادا
+        window.onload = function() {
+            createParticles();
+            displayRecentSearches();
+            
+            // ئەگەر شارێک هەیە لە دوایین گەڕانەکان، پیشانی بدە
+            if (recentSearches.length > 0) {
+                document.getElementById('cityInput').placeholder = `نمونە: ${recentSearches[0]}`;
+            }
+            
+            showToast('بەخێربێیت بۆ کەشوهەوای جیهان', 'success', '🌍');
+        };
+    </script>
+</body>
+
+</html>
